@@ -35,7 +35,7 @@ VERIFICACOES = (
      "Dividends: stopped source or SLA block error (measured, outside availability)"),
 )
 # Verificações que aparecem na página mas NÃO entram na disponibilidade do SLA nem no estado geral (05/12/2026,
-# decisão do dono: o atraso de proventos é medido e público, sem crédito nos primeiros 90 dias).
+# decisão do dono: o atraso de proventos é medido e público, sem crédito; reavaliado na revisão depois de 90 dias).
 FORA_DA_DISPONIBILIDADE = frozenset({"/saude#proventos"})
 # O que a linha de proventos mostra no lugar das porcentagens (status/proventos_estado.txt, gravado por verificar.py).
 ESTADO_PROVENTOS = {
@@ -245,8 +245,8 @@ table{{border-collapse:collapse;width:100%}} th,td{{padding:.45rem .6rem;border-
 <div class="rolar">{incid}</div>
 <p class="mini"><span lang="pt-BR">Uma verificação a cada 5 minutos, de fora do Render; 2 tentativas e 20 s de espera por endereço. Um incidente junta as falhas seguidas da mesma verificação.</span><br>
 <span lang="en">One check every 5 minutes, from outside Render; 2 tries and a 20 s wait per address. An incident groups consecutive failures of the same check.</span></p>
-<p class="mini"><span lang="pt-BR">Proventos: o atraso (p50 e p95 por fonte), a cobertura pela lista EX da B3 e o alarme de fonte parada ficam no bloco radar_proventos.sla do /saude do site. São medidos e públicos, ficam fora da disponibilidade e não dão crédito nos primeiros 90 dias.</span><br>
-<span lang="en">Dividends: the delay (p50 and p95 per source), the coverage by the B3 ex-date list and the stopped-source alarm are in the radar_proventos.sla block of the site's /saude. They are measured and public, stay outside availability and give no credit in the first 90 days.</span></p>
+<p class="mini"><span lang="pt-BR">Proventos: o atraso (p50 e p95 por fonte), a cobertura pela lista EX da B3 e o alarme de fonte parada ficam no bloco radar_proventos.sla do /saude do site. Ficam fora da disponibilidade: medido e público, sem crédito; reavaliado na revisão depois de 90 dias.</span><br>
+<span lang="en">Dividends: the delay (p50 and p95 per source), the coverage by the B3 ex-date list and the stopped-source alarm are in the radar_proventos.sla block of the site's /saude. They stay outside availability: measured and public, no credit; reviewed after 90 days.</span></p>
 <p class="mini"><!--GERADO-->{html.escape(_fmt(agora))}<!--/GERADO--></p>
 </main>
 </body>

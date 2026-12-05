@@ -8,7 +8,7 @@ Quando algo falha, ACRESCENTA uma linha por verificação em status/historico.cs
 A verificação dos NÚMEROS DO SLA DE PROVENTOS (`/saude#proventos`, desde 05/12/2026) é à parte: lê o bloco
 `radar_proventos.sla` do /saude (atraso p50/p95 por fonte, cobertura pela lista EX, alarme de fonte parada). Falha dela
 vai para o histórico (aparece na página de status), mas NÃO deixa o job vermelho (sem e-mail novo) e NÃO entra na
-disponibilidade do SLA: pela decisão do dono, o atraso de proventos é medido e público, sem crédito nos primeiros 90 dias.
+disponibilidade do SLA: pela decisão do dono, o atraso de proventos é medido e público, sem crédito; reavaliado na revisão depois de 90 dias.
 Enquanto o site ainda não publica o bloco, a verificação só avisa no log.
 
 Uso:  python verificar.py [--base https://dadosb3.com] [--historico status/historico.csv] [--limite-dias 6]

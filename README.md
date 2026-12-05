@@ -14,7 +14,7 @@ Esta pasta está pronta, mas **nada foi ligado ainda**. Não existe repositório
 
 Cada endereço espera no máximo 20 segundos e tenta 2 vezes antes de dar falha. Se falhar, o job fica vermelho (o GitHub avisa por e-mail) e uma linha entra em `status/historico.csv`.
 
-A verificação de proventos é diferente das outras: a falha dela entra em `status/historico.csv` e aparece na página, mas **não deixa o job vermelho** (sem e-mail) e **não entra na disponibilidade** (nem no estado geral da página). Na tabela, a linha de proventos mostra só o estado atual (ok, fonte parada, radar desligado), sem porcentagem; o estado fica em `status/proventos_estado.txt`, regravado só quando muda. É a decisão do SLA: o atraso de proventos é medido e público, sem crédito nos primeiros 90 dias; o crédito é só por disponibilidade.
+A verificação de proventos é diferente das outras: a falha dela entra em `status/historico.csv` e aparece na página, mas **não deixa o job vermelho** (sem e-mail) e **não entra na disponibilidade** (nem no estado geral da página). Na tabela, a linha de proventos mostra só o estado atual (ok, fonte parada, radar desligado), sem porcentagem; o estado fica em `status/proventos_estado.txt`, regravado só quando muda. É a decisão do SLA: o atraso de proventos é medido e público, sem crédito; reavaliado na revisão depois de 90 dias; o crédito é só por disponibilidade.
 
 O limite de 6 dias do `/saude` é o mesmo que o site usa para acender o alarme (cobre fim de semana e feriado). Para mudar, edite `LIMITE_DIAS_SEM_PREGAO` em `.github/workflows/monitor.yml`.
 
