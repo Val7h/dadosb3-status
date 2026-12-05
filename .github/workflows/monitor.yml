@@ -40,6 +40,7 @@ jobs:
           git config user.name "monitor-dados-b3"
           git config user.email "monitor-dados-b3@users.noreply.github.com"
           git add status/historico.csv docs/index.html
+          git add status/proventos_estado.txt 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "nada mudou"
           else

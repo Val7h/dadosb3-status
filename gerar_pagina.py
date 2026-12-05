@@ -37,6 +37,14 @@ VERIFICACOES = (
 # Verificações que aparecem na página mas NÃO entram na disponibilidade do SLA nem no estado geral (05/12/2026,
 # decisão do dono: o atraso de proventos é medido e público, sem crédito nos primeiros 90 dias).
 FORA_DA_DISPONIBILIDADE = frozenset({"/saude#proventos"})
+# O que a linha de proventos mostra no lugar das porcentagens (status/proventos_estado.txt, gravado por verificar.py).
+ESTADO_PROVENTOS = {
+    "ok": ("ok", "ok", "OK"),
+    "fonte_parada": ("falha", "Fonte parada", "Stopped source"),
+    "radar_desligado": ("mut", "Radar desligado", "Radar off"),
+    "falha": ("falha", "Bloco com erro", "Block error"),
+    "nao_publicado": ("mut", "Ainda não publicado", "Not published yet"),
+}
 MAX_INCIDENTES = 20
 AVISO_PT = ("Medido de fora do servidor do Dados B3. Dados da B3 e da CVM têm a própria fonte; "
             "veja /saude do site para a atualização dos dados.")
@@ -147,7 +155,8 @@ def _bi(pt: str, en: str) -> str:
     return f'<span lang="pt-BR">{html.escape(pt)}</span><br><span lang="en">{html.escape(en)}</span>'
 
 
-def montar(linhas: list[dict], agora: datetime, desde: datetime | None = None) -> str:
+def montar(linhas: list[dict], agora: datetime, desde: datetime | None = None,
+           estado_proventos: str | None = None) -> str:
     inc = incidentes(linhas, agora)
     por_ver: dict[str, list[tuple[datetime, datetime]]] = {}
     for i in inc:
@@ -164,6 +173,14 @@ def montar(linhas: list[dict], agora: datetime, desde: datetime | None = None) -
 
     linhas_tab = []
     for caminho, pt, en in VERIFICACOES:
+        if caminho in FORA_DA_DISPONIBILIDADE:
+            # sem porcentagem: não é disponibilidade. Mostra o estado atual (ok / fonte parada / radar desligado)
+            classe, ept, een = ESTADO_PROVENTOS.get(estado_proventos or "", ("mut", "Sem leitura", "No reading"))
+            if caminho in abertos and classe != "falha":
+                classe, ept, een = ESTADO_PROVENTOS["fonte_parada"]
+            linhas_tab.append(f"<tr><th scope=\"row\">{_bi(pt, en)}</th><td class=\"{classe}\">{_bi(ept, een)}</td>"
+                              f"<td class=\"n mut\" colspan=\"{len(JANELAS)}\">{_bi('fora da disponibilidade', 'outside availability')}</td></tr>")
+            continue
         fora = caminho in abertos
         estado = (f'<td class="falha">{_bi("Com falha", "Failing")}</td>' if fora
                   else f'<td class="ok">{_bi("No ar", "Up")}</td>')
@@ -209,7 +226,7 @@ h1{{font-size:1.6rem;margin:.5rem 0}} h2{{font-size:1.2rem;margin:2rem 0 .5rem}}
 .geral.falha{{border-left-color:var(--falha)}} .ok{{color:var(--ok);font-weight:600}} .falha{{color:var(--falha);font-weight:600}}
 table{{border-collapse:collapse;width:100%}} th,td{{padding:.45rem .6rem;border-bottom:1px solid var(--lin);text-align:left;vertical-align:top}}
 .n{{text-align:right;white-space:nowrap}} tr.tot th,tr.tot td{{font-weight:700}}
-.aviso{{background:var(--cartao);padding:.8rem 1rem;border-radius:.6rem;color:var(--mut)}} .mini{{color:var(--mut);font-size:.9rem}}
+.mut{{color:var(--mut)}} .aviso{{background:var(--cartao);padding:.8rem 1rem;border-radius:.6rem;color:var(--mut)}} .mini{{color:var(--mut);font-size:.9rem}}
 @media (max-width:40rem){{.rolar{{overflow-x:auto}}}}
 </style>
 </head>
@@ -269,7 +286,9 @@ def main(argv=None) -> int:
         desde_txt = arq.read_text(encoding="utf-8").strip()
     desde = datetime.strptime(desde_txt, "%Y-%m-%d").replace(tzinfo=timezone.utc) if desde_txt else None
     linhas = ler(Path(a.historico))
-    escreveu = gravar(Path(a.saida), montar(linhas, agora, desde), agora)
+    arq_prov = Path(a.historico).parent / "proventos_estado.txt"
+    estado_prov = arq_prov.read_text(encoding="utf-8").strip() if arq_prov.exists() else None
+    escreveu = gravar(Path(a.saida), montar(linhas, agora, desde, estado_prov), agora)
     print(f"{'escrita' if escreveu else 'sem mudança'}: {a.saida} ({len(linhas)} falhas no histórico)")
     return 0
 
