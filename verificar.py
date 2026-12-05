@@ -5,6 +5,12 @@ Faz GET em cada endereço (tempo limite de 20 s, 2 tentativas) e confere o que p
 Quando algo falha, ACRESCENTA uma linha por verificação em status/historico.csv e sai com código 1
 (o job falha e o GitHub avisa o dono por e-mail). Quando tudo passa, não escreve nada e sai com 0.
 
+A verificação dos NÚMEROS DO SLA DE PROVENTOS (`/saude#proventos`, desde 05/12/2026) é à parte: lê o bloco
+`radar_proventos.sla` do /saude (atraso p50/p95 por fonte, cobertura pela lista EX, alarme de fonte parada). Falha dela
+vai para o histórico (aparece na página de status), mas NÃO deixa o job vermelho (sem e-mail novo) e NÃO entra na
+disponibilidade do SLA: pela decisão do dono, o atraso de proventos é medido e público, sem crédito nos primeiros 90 dias.
+Enquanto o site ainda não publica o bloco, a verificação só avisa no log.
+
 Uso:  python verificar.py [--base https://dadosb3.com] [--historico status/historico.csv] [--limite-dias 6]
 """
 from __future__ import annotations
@@ -26,6 +32,7 @@ TEMPO_LIMITE_S = 20
 TENTATIVAS = 2
 PAUSA_ENTRE_TENTATIVAS_S = 5
 USER_AGENT = "DadosB3-monitor-externo/1.0 (+status)"
+CAMINHO_PROVENTOS = "/saude#proventos"     # o fragmento separa esta verificação da /saude no histórico e na página
 
 
 def buscar(url: str, tempo_limite: float = TEMPO_LIMITE_S) -> tuple[int, bytes, int]:
@@ -59,6 +66,63 @@ def conferir_saude(corpo: bytes, limite_dias: int) -> str | None:
     if dias > limite_dias:
         return f"último pregão há {dias} dias (limite {limite_dias})"
     return None
+
+
+def conferir_proventos(corpo: bytes) -> tuple[str | None, str | None]:
+    """(motivo da falha ou None, observação para o log ou None) do bloco `radar_proventos.sla` do /saude.
+
+    Falha: bloco com erro de leitura, incompleto, percentil nulo sem motivo, número sem item medido, alarme aceso com
+    o radar desligado, ou fonte parada (alarme aceso). JSON ilegível já é falha da verificação /saude e aqui só vira
+    observação; bloco ausente (site ainda sem a versão nova) também."""
+    try:
+        d = json.loads(corpo.decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return None, "resposta não é JSON (a verificação /saude já registra)"
+    rp = d.get("radar_proventos") if isinstance(d, dict) else None
+    sla = rp.get("sla") if isinstance(rp, dict) else None
+    if sla is None:
+        return None, "bloco radar_proventos.sla ainda não publicado pelo site"
+    if not isinstance(sla, dict):
+        return "radar_proventos.sla não é um objeto", None
+    if sla.get("estado") == "erro_ao_ler":
+        return f"radar_proventos.sla com erro de leitura ({sla.get('erro')})", None
+    for campo in ("atraso_por_fonte", "cobertura_lista_ex", "alarme_fonte_parada"):
+        if not isinstance(sla.get(campo), dict):
+            return f"radar_proventos.sla incompleto: falta {campo}", None
+    for fonte, m in sorted(sla["atraso_por_fonte"].items()):
+        if not isinstance(m, dict):
+            return f"atraso da fonte {fonte} não é um objeto", None
+        p50, n = m.get("p50_min"), m.get("itens_medidos")
+        if p50 is None and not m.get("motivo"):
+            return f"atraso da fonte {fonte}: p50 nulo sem motivo", None
+        if p50 is not None and not n:
+            return f"atraso da fonte {fonte}: p50 = {p50} sem item medido", None
+    alarme = sla["alarme_fonte_parada"]
+    if not isinstance(alarme.get("ativo"), bool):
+        return "alarme_fonte_parada.ativo ausente", None
+    if alarme["ativo"] and sla.get("radar_ligado") is False:
+        return "alarme de fonte parada aceso com o radar desligado", None
+    if alarme["ativo"]:
+        return f"fonte de proventos parada: {alarme.get('texto') or 'sem texto'}", None
+    if sla.get("radar_ligado") is False:
+        return None, "radar de proventos desligado (sem alarme)"
+    return None, None
+
+
+def verificar_proventos(url: str, buscar_fn=buscar, dorme=time.sleep) -> tuple[int, int, str | None, str | None]:
+    """(código, tempo_ms, motivo ou None, observação ou None). Sem resposta ou HTTP diferente de 200 não é falha
+    daqui: a verificação /saude já mede a disponibilidade."""
+    codigo, corpo, ms = 0, b"", 0
+    for i in range(TENTATIVAS):
+        codigo, corpo, ms = buscar_fn(url)
+        if codigo == 200:
+            break
+        if i + 1 < TENTATIVAS:
+            dorme(PAUSA_ENTRE_TENTATIVAS_S)
+    if codigo != 200:
+        return codigo, ms, None, f"sem leitura do /saude (HTTP {codigo}); a disponibilidade fica com a verificação /saude"
+    motivo, nota = conferir_proventos(corpo)
+    return codigo, ms, motivo, nota
 
 
 def verificar_um(url: str, saude: bool, limite_dias: int, buscar_fn=buscar, dorme=time.sleep) -> tuple[int, int, str | None]:
@@ -103,10 +167,16 @@ def main(argv=None, buscar_fn=buscar, dorme=time.sleep) -> int:
         print(f"{'ok   ' if motivo is None else 'FALHA'} {url} -> {codigo} em {ms} ms" + (f" ({motivo})" if motivo else ""))
         if motivo is not None:
             falhas.append([agora, url, codigo, ms, motivo])
-    if falhas:
-        anexar(Path(a.historico), falhas)
-        return 1
-    return 0
+    # os números do SLA de proventos: vão ao histórico, mas não ficam vermelhos nem entram na disponibilidade
+    url = a.base.rstrip("/") + "/saude"
+    codigo, ms, motivo, nota = verificar_proventos(url, buscar_fn, dorme)
+    rotulo = "ok   " if motivo is None else "FALHA"
+    print(f"{rotulo} {a.base.rstrip('/')}{CAMINHO_PROVENTOS} -> {codigo} em {ms} ms"
+          + (f" ({motivo}; sem e-mail, fora da disponibilidade)" if motivo else "") + (f" [{nota}]" if nota else ""))
+    proventos = [[agora, a.base.rstrip("/") + CAMINHO_PROVENTOS, codigo, ms, motivo]] if motivo else []
+    if falhas or proventos:
+        anexar(Path(a.historico), falhas + proventos)
+    return 1 if falhas else 0
 
 
 if __name__ == "__main__":
