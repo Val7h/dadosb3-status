@@ -10,8 +10,11 @@ Esta pasta está pronta, mas **nada foi ligado ainda**. Não existe repositório
 |---|---|
 | `https://dadosb3.com/saude` | resposta 200, JSON válido, `build.estado` igual a `ok`, e `cobertura_de_preco.dias_desde_o_ultimo_pregao` no máximo 6 |
 | `/` , `/acoes/PETR4` , `/fiis/mxrf11` , `/sitemap.xml` , `/mcp` | resposta 200 |
+| `/saude#proventos` (o mesmo corpo do `/saude`, sem pedido a mais; pulada se o `/saude` falhou) | o bloco `radar_proventos.sla` completo: atraso p50/p95 por fonte com o motivo quando é nulo, cobertura pela lista EX, e o alarme de fonte parada apagado. Radar desligado = ok. Bloco ainda não publicado = só aviso no log |
 
 Cada endereço espera no máximo 20 segundos e tenta 2 vezes antes de dar falha. Se falhar, o job fica vermelho (o GitHub avisa por e-mail) e uma linha entra em `status/historico.csv`.
+
+A verificação de proventos é diferente das outras: a falha dela entra em `status/historico.csv` e aparece na página, mas **não deixa o job vermelho** (sem e-mail) e **não entra na disponibilidade** (nem no estado geral da página). Na tabela, a linha de proventos mostra só o estado atual (ok, fonte parada, radar desligado), sem porcentagem; o estado fica em `status/proventos_estado.txt`, regravado só quando muda. É a decisão do SLA: o atraso de proventos é medido e público, sem crédito; reavaliado na revisão depois de 90 dias; o crédito é só por disponibilidade.
 
 O limite de 6 dias do `/saude` é o mesmo que o site usa para acender o alarme (cobre fim de semana e feriado). Para mudar, edite `LIMITE_DIAS_SEM_PREGAO` em `.github/workflows/monitor.yml`.
 

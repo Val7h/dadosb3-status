@@ -31,7 +31,20 @@ VERIFICACOES = (
     ("/fiis/mxrf11", "Página de FII (MXRF11)", "FII page (MXRF11)"),
     ("/sitemap.xml", "Mapa do site (sitemap.xml)", "Sitemap (sitemap.xml)"),
     ("/mcp", "Conector de IA (/mcp)", "AI connector (/mcp)"),
+    ("/saude#proventos", "Proventos: fonte parada ou bloco do SLA com erro (medido, fora da disponibilidade)",
+     "Dividends: stopped source or SLA block error (measured, outside availability)"),
 )
+# Verificações que aparecem na página mas NÃO entram na disponibilidade do SLA nem no estado geral (05/12/2026,
+# decisão do dono: o atraso de proventos é medido e público, sem crédito; reavaliado na revisão depois de 90 dias).
+FORA_DA_DISPONIBILIDADE = frozenset({"/saude#proventos"})
+# O que a linha de proventos mostra no lugar das porcentagens (status/proventos_estado.txt, gravado por verificar.py).
+ESTADO_PROVENTOS = {
+    "ok": ("ok", "ok", "OK"),
+    "fonte_parada": ("falha", "Fonte parada", "Stopped source"),
+    "radar_desligado": ("mut", "Radar desligado", "Radar off"),
+    "falha": ("falha", "Bloco com erro", "Block error"),
+    "nao_publicado": ("mut", "Ainda não publicado", "Not published yet"),
+}
 MAX_INCIDENTES = 20
 AVISO_PT = ("Medido de fora do servidor do Dados B3. Dados da B3 e da CVM têm a própria fonte; "
             "veja /saude do site para a atualização dos dados.")
@@ -61,7 +74,9 @@ def ler(historico: Path) -> list[dict]:
 
 
 def _caminho(url: str) -> str:
-    return urlsplit(url).path or "/"
+    """O caminho da verificação; o fragmento (`/saude#proventos`) separa uma verificação de outra no mesmo endereço."""
+    u = urlsplit(url)
+    return (u.path or "/") + (f"#{u.fragment}" if u.fragment else "")
 
 
 def incidentes(linhas: list[dict], agora: datetime) -> list[dict]:
@@ -140,14 +155,15 @@ def _bi(pt: str, en: str) -> str:
     return f'<span lang="pt-BR">{html.escape(pt)}</span><br><span lang="en">{html.escape(en)}</span>'
 
 
-def montar(linhas: list[dict], agora: datetime, desde: datetime | None = None) -> str:
+def montar(linhas: list[dict], agora: datetime, desde: datetime | None = None,
+           estado_proventos: str | None = None) -> str:
     inc = incidentes(linhas, agora)
     por_ver: dict[str, list[tuple[datetime, datetime]]] = {}
     for i in inc:
         por_ver.setdefault(i["verificacao"], []).append((i["inicio"], i["fim"]))
-    todos = [iv for v in por_ver.values() for iv in v]
+    todos = [iv for c, v in por_ver.items() if c not in FORA_DA_DISPONIBILIDADE for iv in v]
     abertos = {i["verificacao"] for i in inc if i["em_andamento"]}
-    n_fora = sum(1 for c, _, _ in VERIFICACOES if c in abertos)
+    n_fora = sum(1 for c, _, _ in VERIFICACOES if c in abertos and c not in FORA_DA_DISPONIBILIDADE)
 
     if n_fora == 0:
         geral = '<p class="geral ok">' + _bi("Tudo funcionando", "All systems operational") + "</p>"
@@ -157,6 +173,14 @@ def montar(linhas: list[dict], agora: datetime, desde: datetime | None = None) -
 
     linhas_tab = []
     for caminho, pt, en in VERIFICACOES:
+        if caminho in FORA_DA_DISPONIBILIDADE:
+            # sem porcentagem: não é disponibilidade. Mostra o estado atual (ok / fonte parada / radar desligado)
+            classe, ept, een = ESTADO_PROVENTOS.get(estado_proventos or "", ("mut", "Sem leitura", "No reading"))
+            if caminho in abertos and classe != "falha":
+                classe, ept, een = ESTADO_PROVENTOS["fonte_parada"]
+            linhas_tab.append(f"<tr><th scope=\"row\">{_bi(pt, en)}</th><td class=\"{classe}\">{_bi(ept, een)}</td>"
+                              f"<td class=\"n mut\" colspan=\"{len(JANELAS)}\">{_bi('fora da disponibilidade', 'outside availability')}</td></tr>")
+            continue
         fora = caminho in abertos
         estado = (f'<td class="falha">{_bi("Com falha", "Failing")}</td>' if fora
                   else f'<td class="ok">{_bi("No ar", "Up")}</td>')
@@ -164,7 +188,7 @@ def montar(linhas: list[dict], agora: datetime, desde: datetime | None = None) -
                       for j, _, _ in JANELAS)
         linhas_tab.append(f"<tr><th scope=\"row\">{_bi(pt, en)}</th>{estado}{cel}</tr>")
     cel = "".join(f'<td class="n">{_pct(disponibilidade(todos, j, agora, desde))}</td>' for j, _, _ in JANELAS)
-    linhas_tab.append(f'<tr class="tot"><th scope="row">{_bi("Todas as verificações juntas (basta uma falhar)", "All checks together (any one failing counts)")}</th>'
+    linhas_tab.append(f'<tr class="tot"><th scope="row">{_bi("Disponibilidade: todas as verificações juntas (basta uma falhar), sem a de proventos", "Availability: all checks together (any one failing counts), dividends excluded")}</th>'
                       f'<td></td>{cel}</tr>')
     cab_janelas = "".join(f"<th scope=\"col\" class=\"n\">{_bi(pt, en)}</th>" for _, pt, en in JANELAS)
 
@@ -202,7 +226,7 @@ h1{{font-size:1.6rem;margin:.5rem 0}} h2{{font-size:1.2rem;margin:2rem 0 .5rem}}
 .geral.falha{{border-left-color:var(--falha)}} .ok{{color:var(--ok);font-weight:600}} .falha{{color:var(--falha);font-weight:600}}
 table{{border-collapse:collapse;width:100%}} th,td{{padding:.45rem .6rem;border-bottom:1px solid var(--lin);text-align:left;vertical-align:top}}
 .n{{text-align:right;white-space:nowrap}} tr.tot th,tr.tot td{{font-weight:700}}
-.aviso{{background:var(--cartao);padding:.8rem 1rem;border-radius:.6rem;color:var(--mut)}} .mini{{color:var(--mut);font-size:.9rem}}
+.mut{{color:var(--mut)}} .aviso{{background:var(--cartao);padding:.8rem 1rem;border-radius:.6rem;color:var(--mut)}} .mini{{color:var(--mut);font-size:.9rem}}
 @media (max-width:40rem){{.rolar{{overflow-x:auto}}}}
 </style>
 </head>
@@ -221,6 +245,8 @@ table{{border-collapse:collapse;width:100%}} th,td{{padding:.45rem .6rem;border-
 <div class="rolar">{incid}</div>
 <p class="mini"><span lang="pt-BR">Uma verificação a cada 5 minutos, de fora do Render; 2 tentativas e 20 s de espera por endereço. Um incidente junta as falhas seguidas da mesma verificação.</span><br>
 <span lang="en">One check every 5 minutes, from outside Render; 2 tries and a 20 s wait per address. An incident groups consecutive failures of the same check.</span></p>
+<p class="mini"><span lang="pt-BR">Proventos: o atraso (p50 e p95 por fonte), a cobertura pela lista EX da B3 e o alarme de fonte parada ficam no bloco radar_proventos.sla do /saude do site. Ficam fora da disponibilidade: medido e público, sem crédito; reavaliado na revisão depois de 90 dias.</span><br>
+<span lang="en">Dividends: the delay (p50 and p95 per source), the coverage by the B3 ex-date list and the stopped-source alarm are in the radar_proventos.sla block of the site's /saude. They stay outside availability: measured and public, no credit; reviewed after 90 days.</span></p>
 <p class="mini"><!--GERADO-->{html.escape(_fmt(agora))}<!--/GERADO--></p>
 </main>
 </body>
@@ -260,7 +286,9 @@ def main(argv=None) -> int:
         desde_txt = arq.read_text(encoding="utf-8").strip()
     desde = datetime.strptime(desde_txt, "%Y-%m-%d").replace(tzinfo=timezone.utc) if desde_txt else None
     linhas = ler(Path(a.historico))
-    escreveu = gravar(Path(a.saida), montar(linhas, agora, desde), agora)
+    arq_prov = Path(a.historico).parent / "proventos_estado.txt"
+    estado_prov = arq_prov.read_text(encoding="utf-8").strip() if arq_prov.exists() else None
+    escreveu = gravar(Path(a.saida), montar(linhas, agora, desde, estado_prov), agora)
     print(f"{'escrita' if escreveu else 'sem mudança'}: {a.saida} ({len(linhas)} falhas no histórico)")
     return 0
 
