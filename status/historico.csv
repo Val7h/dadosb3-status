@@ -5,3 +5,5 @@ data_utc,url,codigo,tempo_ms,motivo
 2026-11-22T21:11:00Z,https://dadosb3.com/fiis/mxrf11,502,182,HTTP 502
 2026-11-22T21:11:00Z,https://dadosb3.com/sitemap.xml,502,127,HTTP 502
 2026-11-22T21:11:00Z,https://dadosb3.com/mcp,502,179,HTTP 502
+2026-12-11T19:20:40Z,https://dadosb3.com/sitemap.xml,503,366,HTTP 503
+2026-12-11T19:20:40Z,https://dadosb3.com/mcp,503,137,HTTP 503
