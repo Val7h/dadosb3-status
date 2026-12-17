@@ -7,3 +7,7 @@ data_utc,url,codigo,tempo_ms,motivo
 2026-11-22T21:11:00Z,https://dadosb3.com/mcp,502,179,HTTP 502
 2026-12-11T19:20:40Z,https://dadosb3.com/sitemap.xml,503,366,HTTP 503
 2026-12-11T19:20:40Z,https://dadosb3.com/mcp,503,137,HTTP 503
+2026-12-17T22:25:04Z,https://dadosb3.com/acoes/PETR4,503,297,HTTP 503
+2026-12-17T22:25:04Z,https://dadosb3.com/fiis/mxrf11,503,347,HTTP 503
+2026-12-17T22:25:04Z,https://dadosb3.com/sitemap.xml,503,204,HTTP 503
+2026-12-17T22:25:04Z,https://dadosb3.com/mcp,503,202,HTTP 503
