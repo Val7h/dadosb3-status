@@ -12,3 +12,4 @@ data_utc,url,codigo,tempo_ms,motivo
 2026-12-17T22:25:04Z,https://dadosb3.com/sitemap.xml,503,204,HTTP 503
 2026-12-17T22:25:04Z,https://dadosb3.com/mcp,503,202,HTTP 503
 2026-12-19T01:19:31Z,https://dadosb3.com/saude#proventos,200,765,fonte de proventos parada: Fonte parada há mais de 60 min de horário de pregão: cvm_rad.
+2026-12-19T06:27:05Z,https://dadosb3.com/saude#proventos,200,784,fonte de proventos parada: Fonte parada há mais de 60 min de horário de pregão: cvm_rad.
